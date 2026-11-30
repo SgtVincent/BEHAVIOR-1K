@@ -92,10 +92,13 @@ def parse_args() -> argparse.Namespace:
     )
     parser.add_argument(
         "--policy",
-        choices=("websocket", "local"),
+        choices=("websocket", "local", "brvla_ws", "brvla_replay"),
         default="websocket",
-        help="Policy backend to use. local emits zero actions and is intended for eval smoke tests.",
+        help="Policy backend to use. brvla_ws / brvla_replay route through the native CuRobo starter layer.",
     )
+    parser.add_argument("--converted-dir", type=str, default=None, help="Converted BRVLA episode directory for brvla_replay.")
+    parser.add_argument("--chunk-horizon", type=int, default=32, help="Receding horizon length for brvla_ws chunks.")
+    parser.add_argument("--replay-metrics-path", type=str, default=None, help="Optional JSON path for brvla_replay tracking summary.")
     parser.add_argument("--output-dir", default="/tmp/b1k_eval", help="Where to write result JSONs.")
     parser.add_argument(
         "--write-video",
@@ -147,6 +150,21 @@ def main() -> None:
             "host": args.host,
             "port": args.port,
             "action_chunk_size": args.replay_action_chunk_size,
+        }
+    elif args.policy == "brvla_ws":
+        model_cfg = {
+            "_target_": "omnigibson.b1k2026_starter.BRVLAWebsocketPolicy",
+            "host": args.host,
+            "port": args.port,
+            "chunk_horizon": args.chunk_horizon,
+        }
+    elif args.policy == "brvla_replay":
+        if not args.converted_dir:
+            raise ValueError("--policy brvla_replay requires --converted-dir")
+        model_cfg = {
+            "_target_": "omnigibson.b1k2026_starter.BRVLAReplayPolicy",
+            "converted_dir": args.converted_dir,
+            "metrics_output_path": args.replay_metrics_path,
         }
     else:
         model_cfg = {"_target_": "omnigibson.eval.policies.LocalPolicy", "action_dim": None}

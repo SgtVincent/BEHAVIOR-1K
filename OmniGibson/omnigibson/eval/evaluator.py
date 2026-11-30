@@ -361,6 +361,8 @@ class BatchedEvaluator:
         policy = instantiate(self.cfg.model)
         if hasattr(policy, "set_action_dim"):
             policy.set_action_dim(self.instance_eval_states[0].env_accessor.robot.action_dim)
+        if hasattr(policy, "bind_evaluator"):
+            policy.bind_evaluator(self)
         logger.info("")
         logger.info("=" * 50)
         logger.info(f"Loaded {self.num_envs} policy instance(s) (batched): {self.cfg.policy_name}")

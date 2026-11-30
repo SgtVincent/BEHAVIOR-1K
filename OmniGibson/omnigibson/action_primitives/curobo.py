@@ -78,6 +78,7 @@ class CuRoboMotionGenerator:
         debug=False,
         use_default_embodiment_only=False,
         collision_activation_distance=m.DEFAULT_COLLISION_ACTIVATION_DISTANCE,
+        extra_link_names=None,
     ):
         """
         Args:
@@ -169,6 +170,15 @@ class CuRoboMotionGenerator:
                     reset_qpos[joint_idx_mapping[joint_name]]
                     for joint_name in robot_cfg_dict["kinematics"]["cspace"]["joint_names"]
                 ]
+
+            if extra_link_names is not None:
+                extra = extra_link_names.get(emb_sel, []) if isinstance(extra_link_names, dict) else extra_link_names
+                for link_name in extra:
+                    if (
+                        link_name != robot_cfg_dict["kinematics"]["ee_link"]
+                        and link_name not in robot_cfg_dict["kinematics"]["link_names"]
+                    ):
+                        robot_cfg_dict["kinematics"]["link_names"].append(link_name)
 
             self.ee_link[emb_sel] = robot_cfg_dict["kinematics"]["ee_link"]
             # RobotConfig.from_dict will append ee_link to link_names, so we make a copy here.
@@ -302,13 +312,18 @@ class CuRoboMotionGenerator:
                         pose=th.cat([pos, orn]).tolist(),
                         vertices=collision_mesh.points.numpy(),
                         faces=collision_mesh.faces.numpy(),
-                        scale=collision_mesh.get_world_scale().numpy(),
+                        scale=(
+                            collision_mesh.get_world_scale().numpy()
+                            if hasattr(collision_mesh, "get_world_scale")
+                            else th.linalg.norm(collision_mesh.scaled_transform[:3, :3], dim=0).cpu().numpy()
+                        ),
                     )
                     obstacles["mesh"].append(m)
 
         world = lazy.curobo.geom.types.WorldConfig(**obstacles)
         world = world.get_collision_check_world()
-        self.mg[CuRoboEmbodimentSelection.DEFAULT].update_world(world)
+        # world_coll_checker is shared across all embodiments, so any available MotionGen can update it.
+        next(iter(self.mg.values())).update_world(world)
 
     def check_collisions(
         self,
@@ -843,7 +858,16 @@ class CuRoboMotionGenerator:
                 to reach the desired @target_pos, @target_quat configuration, where T is the number of interpolated
                 steps and D is the number of robot joints.
         """
-        cmd_plan = self.mg[emb_sel].get_full_js(path) if get_full_js else path
+        if get_full_js:
+            if path.joint_names is not None and set(self.robot_joint_names).issubset(set(path.joint_names)):
+                cmd_plan = path
+            else:
+                active_names = list(self.mg[emb_sel].kinematics.joint_names)
+                if path.joint_names is not None and list(path.joint_names) != active_names:
+                    path = path.get_ordered_joint_state(active_names)
+                cmd_plan = self.mg[emb_sel].get_full_js(path)
+        else:
+            cmd_plan = path
         return cmd_plan.get_ordered_joint_state(self.robot_joint_names).position
 
     def add_linearly_interpolated_waypoints(self, traj: th.Tensor, max_inter_dist=0.01):

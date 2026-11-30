@@ -288,6 +288,9 @@ def _launch_app():
         global_warp_cache_dir = Path(gm.APPDATA_PATH) / "global" / "warp_cache"
         global_warp_cache_dir.mkdir(parents=True, exist_ok=True)
         wp.config.kernel_cache_dir = str(global_warp_cache_dir)
+        # Initialize pip warp before Kit prepends bundled omni.warp.core to sys.path.
+        import warp.torch  # noqa: F401
+        wp.init()
 
         with launch_context(None):
             app = lazy.isaacsim.SimulationApp(config_kwargs, experience=str(kit_file_target.resolve(strict=True)))
