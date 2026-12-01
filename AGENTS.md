@@ -107,3 +107,7 @@ GitHub Actions workflows (`.github/workflows/`):
 - **build-website.yml** — MkDocs documentation deployment
 - **publish-pypi.yml** — PyPI releases
 - **profiling.yml** — Performance benchmarking
+
+## B1K 2026 Starter Agent Harness
+
+For BRVLA replay/eval and Agent motion planning on BEHAVIOR-1K 2026, start at [`agent_harness/README.md`](agent_harness/README.md) (index-first KB, verified run commands, and pitfalls).

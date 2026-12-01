@@ -308,12 +308,20 @@ class NativeMotionPlanner:
         update_obstacles: bool = True,
         ignore_objects: Optional[Sequence[Any]] = None,
         attached_obj: Optional[Dict[str, Any]] = None,
+        attached_obj_scale: Optional[Dict[str, float]] = None,
+        motion_constraint: Optional[Sequence[float]] = None,
         max_attempts: int = 5,
         timeout: float = 10.0,
         enable_finetune_trajopt: bool = True,
         interpolate_max_step: Optional[float] = None,
     ) -> MotionPlanResult:
-        """Plan a collision-free joint trajectory via native ``CuRoboMotionGenerator``."""
+        """Plan a collision-free joint trajectory via native ``CuRoboMotionGenerator``.
+
+        Pass ``emb_sel=CuRoboEmbodimentSelection.DEFAULT`` for unified 21-DoF whole-body
+        (base + torso + dual-arm) trajectory optimization, ``motion_constraint`` for 6D
+        ``PoseCostMetric`` partial-pose locking ``[qx, qy, qz, x, y, z]``, and ``attached_obj``
+        to include grasped objects in collision checking.
+        """
         import omnigibson as og
 
         dt = float(og.sim.get_sim_step_dt())
@@ -330,6 +338,8 @@ class NativeMotionPlanner:
             timeout=timeout,
             enable_finetune_trajopt=enable_finetune_trajopt,
             attached_obj=attached_obj,
+            attached_obj_scale=attached_obj_scale,
+            motion_constraint=list(motion_constraint) if motion_constraint is not None else None,
             skip_obstacle_update=True,
             ik_only=False,
             emb_sel=emb_sel,
@@ -350,6 +360,24 @@ class NativeMotionPlanner:
             dt=dt,
             emb_sel=emb_sel,
             num_waypoints=int(len(q_traj)),
+        )
+
+    def check_collisions(
+        self,
+        q_batch: th.Tensor,
+        *,
+        self_collision_check: bool = True,
+        skip_obstacle_update: bool = True,
+        attached_obj: Optional[Dict[str, Any]] = None,
+        attached_obj_scale: Optional[Dict[str, float]] = None,
+    ) -> th.Tensor:
+        """Batch-check world & self collisions for candidate joint configs ``(N, D)``."""
+        return self.generator.check_collisions(
+            q_batch,
+            self_collision_check=self_collision_check,
+            skip_obstacle_update=skip_obstacle_update,
+            attached_obj=attached_obj,
+            attached_obj_scale=attached_obj_scale,
         )
 
     def execute_plan(
